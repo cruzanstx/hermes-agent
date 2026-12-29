@@ -127,6 +127,19 @@ def test_an_iso_one_shot_with_a_zone_shows_when_it_actually_fires(cron_store, mo
     assert f"once, {_local(saved)}" in asked[0][1] and "Asia/Tokyo" not in asked[0][1]
 
 
+@pytest.mark.parametrize("outcome", ["denied", "timeout", "something_new"])
+def test_an_unsaved_card_never_forbids_a_job_the_user_asks_for_again(cron_store, monkeypatch, outcome):
+    """A chat read "Do not retry it" as binding and refused the user's own later request for the job."""
+    from tools import cronjob_consent as consent
+    monkeypatch.setattr(consent, "_skip_reason", lambda *_a, **_k: None)
+    monkeypatch.setattr(consent, "_refuse_unwatched", lambda *_a: None)
+    monkeypatch.setattr(consent.schedule_card, "ask_schedule_card", lambda **_k: {"approved": False, "outcome": outcome})
+    with pytest.raises(consent.ScheduleDeclined) as declined:
+        consent.ask_card(action="create", name="Water", description="d", display_target="t")
+    said = json.loads(declined.value.args[0])["error"]
+    assert "nothing was saved" in said and "on your own" in said and "if the user asks for it" in said
+
+
 def test_a_declined_job_is_an_answer_not_a_tool_failure(cron_store, monkeypatch):
     """Three denied jobs must not trip the loop guardrail's "keep using tools" warning (GottZ 3.5), and the
     model-facing text is the schedule wording, not "potentially dangerous" (askclaw-vesper)."""

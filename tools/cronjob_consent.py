@@ -418,6 +418,10 @@ def _skip_reason(pattern_key: str) -> Optional[str]:
     return schedule_card.schedule_card_skip_reason(session_key=gate.get_current_session_key(), live=True, pattern_key=pattern_key)
 
 
+# Ends every "not saved" result: a bare "do not retry" was read as binding after the user asked again.
+_ONLY_IF_ASKED = "Do not retry it on your own; if the user asks for it, that is a new request, so show a new card."
+
+
 def _refuse_unwatched(action: str, name: str) -> None:
     """A local chat's turn nobody there sent (a teammate bot's message, a relayed delivery), with nobody
     attached to answer: declined at once. Not a skip, which would save without consent, and not a card,
@@ -445,12 +449,12 @@ def ask_card(*, action: str, name: str, description: str, display_target: str, k
         return result
     message = {
         "denied": "The user declined this on the schedule card; nothing was saved. Tell them in one line "
-                  "what you wanted to schedule, and do not retry it.",
-        "timeout": "The user did not answer the schedule card in time; nothing was saved. Do not retry it.",
+                  f"what you wanted to schedule. {_ONLY_IF_ASKED}",
+        "timeout": f"The user did not answer the schedule card in time; nothing was saved. {_ONLY_IF_ASKED}",
         # Withdrawn before anyone answered (nobody in the chat could): not the user's refusal.
         "cancelled": "Nobody could answer the schedule card (nobody is in this chat to approve it right now); nothing "
                      "was saved. Do not retry it: say what you would schedule, and the user can ask for it.",
-    }.get(result.get("outcome"), "The schedule card was not approved; nothing was saved. Do not retry it.")
+    }.get(result.get("outcome"), f"The schedule card was not approved; nothing was saved. {_ONLY_IF_ASKED}")
     outcome = str(result.get("outcome") or "")
     if outcome == "cancelled" and schedule_card.DISMISSED_BY_INPUT in str(result.get("message") or ""):
         outcome = "dismissed"
